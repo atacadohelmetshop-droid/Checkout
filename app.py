@@ -2,8 +2,10 @@
 import os
 import requests
 from flask import Flask, request, jsonify
+from flask_cors import CORS
 
 app = Flask(__name__)
+CORS(app)
 
 WEBHOOK = os.environ.get("DISCORD_WEBHOOK")
 SECRET = os.environ.get("API_SECRET")
