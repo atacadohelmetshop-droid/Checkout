@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px;
+         font-family: system-ui, sans-serif; background: #f3f4f6; color: #111827; }
+  form { width: 100%; max-width: 400px; background: #fff; padding: 24px; border-radius: 12px;
+         box-shadow: 0 8px 24px rgba(0,0,0,.08); }
+  h1 { margin: 0 0 4px; font-size: 1.35rem; }
+  .aviso { margin: 0 0 20px; font-size: .85rem; color: #92400e; background: #fef3c7;
+           padding: 8px 10px; border-radius: 8px; }
+  label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; }
+  input { width: 100%; padding: 11px 12px; font-size: 1rem; border: 1px solid #d1d5db; border-radius: 8px; }
+  input:focus { outline: 2px solid #2563eb; border-color: transparent; }
+  input[aria-invalid="true"] { border-color: #dc2626; }
+  .campo { margin-bottom: 12px; }
+  .linha { display: flex; gap: 12px; }
+  .linha .campo { flex: 1; }
+  .erro { display: block; min-height: 1em; margin-top: 3px; font-size: .78rem; color: #dc2626; }
+  button { width: 100%; padding: 13px; font-size: 1rem; font-weight: 600; color: #fff;
+           background: #2563eb; border: 0; border-radius: 8px; cursor: pointer; }
+  #status { text-align: center; color: #15803d; min-height: 1.2em; margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<form id="checkout" novalidate>
+  <h1>Pagamento</h1>
+  <p class="aviso">Demonstração: nenhum pagamento é processado. Não digite dados reais.</p>
+
+  <div class="campo">
+    <label for="numero">Número do cartão</label>
+    <input id="numero" inputmode="numeric" autocomplete="cc-number" placeholder="0000 0000 0000 0000">
+    <span class="erro" id="erro-numero"></span>
+  </div>
+  <div class="linha">
+    <div class="campo">
+      <label for="validade">Validade</label>
+      <input id="validade" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/AA">
+      <span class="erro" id="erro-validade"></span>
+    </div>
+    <div class="campo">
+      <label for="cvv">CVV</label>
+      <input id="cvv" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="123">
+      <span class="erro" id="erro-cvv"></span>
+    </div>
+  </div>
+  <div class="campo">
+    <label for="nome">Nome do titular</label>
+    <input id="nome" autocomplete="cc-name" placeholder="Como está no cartão">
+    <span class="erro" id="erro-nome"></span>
+  </div>
+  <div class="campo">
+    <label for="cpf">CPF do titular</label>
+    <input id="cpf" inputmode="numeric" placeholder="000.000.000-00">
+    <span class="erro" id="erro-cpf"></span>
+  </div>
+
+  <button type="submit">Pagar</button>
+  <p id="status" role="status"></p>
+</form>
+
+<script>
+const $ = id => document.getElementById(id);
+const digitos = v => v.replace(/\D/g, '');
+
+const mascaras = {
+  numero: v => digitos(v).slice(0, 19).replace(/(\d{4})(?=\d)/g, '$1 '),
+  validade: v => digitos(v).slice(0, 4).replace(/(\d{2})(?=\d)/, '$1/'),
+  cvv: v => digitos(v).slice(0, 4),
+  cpf: v => digitos(v).slice(0, 11)
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d{1,2})$/, '$1-$2')
+};
+
+function luhn(n) {
+  let soma = 0;
+  [...n].reverse().forEach((c, i) => {
+    let d = Number(c);
+    if (i % 2) { d *= 2; if (d > 9) d -= 9; }
+    soma += d;
+  });
+  return soma % 10 === 0;
+}
+
+function cpfValido(cpf) {
+  if (cpf.length !== 11 || /^(\d)\1+$/.test(cpf)) return false;
+  return [9, 10].every(t => {
+    let soma = 0;
+    for (let i = 0; i < t; i++) soma += Number(cpf[i]) * (t + 1 - i);
+    return (soma * 10) % 11 % 10 === Number(cpf[t]);
+  });
+}
+
+function validadeOk(v) {
+  const m = v.match(/^(\d{2})\/(\d{2})$/);
+  if (!m || +m[1] < 1 || +m[1] > 12) return false;
+  return new Date(2000 + +m[2], +m[1], 1) > new Date();
+}
+
+const regras = {
+  numero: [v => digitos(v).length >= 13 && luhn(digitos(v)), 'Número de cartão inválido'],
+  validade: [validadeOk, 'Validade inválida ou vencida'],
+  cvv: [v => /^\d{3,4}$/.test(v), 'CVV inválido'],
+  nome: [v => v.trim().split(/\s+/).length >= 2, 'Informe nome e sobrenome'],
+  cpf: [v => cpfValido(digitos(v)), 'CPF inválido']
+};
+
+for (const id in regras) {
+  $(id).addEventListener('input', () => {
+    if (mascaras[id]) $(id).value = mascaras[id]($(id).value);
+    $(id).removeAttribute('aria-invalid');
+    $('erro-' + id).textContent = '';
+    $('status').textContent = '';
+  });
+}
+
+$('checkout').addEventListener('submit', e => {
+  e.preventDefault();
+  let ok = true;
+  for (const [id, [testa, msg]] of Object.entries(regras)) {
+    const valido = testa($(id).value);
+    $(id).setAttribute('aria-invalid', !valido);
+    $('erro-' + id).textContent = valido ? '' : msg;
+    if (!valido) ok = false;
+  }
+  if (!ok) return;
+  // Integração: gere aqui o token com o SDK do seu gateway de pagamento
+  // e envie ao seu servidor apenas o token, nunca o número do cartão ou o CVV.
+  $('checkout').reset();
+  $('status').textContent = 'Dados válidos (demonstração, nada foi enviado).';
+});
+</script>
+</body>
+</html>
